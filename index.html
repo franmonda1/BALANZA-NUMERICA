@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Balanza de Números</title>
+    <style>
+        /* Estilos Generales */
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght400;700&display=swap');
+
+        body {
+            font-family: 'Fredoka', cursive;
+            background-color: #f0f4f8;
+            color: #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            margin: 0;
+            min-height: 100vh;
+        }
+
+        h1 {
+            color: #007bff;
+            margin-bottom: 10px;
+            font-size: 2.5rem;
+            text-align: center;
+        }
+
+        p.subtitle {
+            font-size: 1.1rem;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        /* Contenedor principal del juego */
+        .game-container {
+            width: 100%;
+            max-width: 1200px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        /* Paleta de Piezas (Fuente de Arrastre) */
+        .piece-palette {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+            padding: 15px;
+            background-color: #fff;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Estilo de la pieza (Ahora circular, como una pesa) */
+        .piece {
+            width: 45px;
+            height: 45px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.1rem;
+            font-weight: 700;
+            border-radius: 50%; /* Pieza circular */
+            cursor: grab;
+            transition: transform 0.1s ease-out, box-shadow 0.1s ease-out;
+            user-select: none;
+            touch-action: none;
+            box-shadow: 0 3px 6px rgba(0, 0, 0, 0.2);
+            border: 2px solid rgba(0, 0, 0, 0.1);
+            margin: 2px 0; /* Pequeño margen para separación al apilar */
+        }
+
+        .piece:active, .dragging {
+            cursor: grabbing;
+            transform: scale(1.1);
+            box-shadow: 0 8px 16px rgba(0, 0, 0, 0.3);
+            z-index: 1000;
+        }
+        
+        /* Cursor para piezas en las zonas de carga para indicar que son eliminables */
+        .hook-piece-area .piece {
+            cursor: pointer;
+        }
+
+        /* Estilos de color para las piezas */
+        .c-1 { background-color: #FFFFFF; color: #333; }
+        .c-2 { background-color: #FF4136; color: #fff; }
+        .c-3 { background-color: #90EE90; color: #333; }
+        .c-4 { background-color: #FFC0CB; color: #333; }
+        .c-5 { background-color: #FFDC00; color: #333; }
+        .c-6 { background-color: #006400; color: #fff; }
+        .c-7 { background-color: #000000; color: #fff; }
+        .c-8 { background-color: #8B4513; color: #fff; }
+        .c-9 { background-color: #0074D9; color: #fff; }
+        .c-10 { background-color: #FF851B; color: #fff; }
+
+        /* Estilos de la balanza */
+        .balance-area {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            padding: 20px 0;
+        }
+
+        .beam-container {
+            width: 90%;
+            max-width: 800px;
+            height: 50px;
+            position: relative;
+            /* Fondo gris eliminado */
+        }
+
+        .balance-beam {
+            background-color: #a0522d;
+            height: 20px;
+            width: 100%;
+            position: absolute;
+            top: 15px;
+            left: 0;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+            transform-origin: 50% 50%;
+            transition: transform 0.5s ease-out;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        /* Contenedor de la Percha (Nuevo Drop Target) */
+        .hook-container {
+            position: absolute;
+            top: 15px; /* A la altura del centro de la viga */
+            transform: translateY(-50%);
+            width: 60px; 
+            min-height: 150px; /* Suficiente espacio para colgar piezas */
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            z-index: 10;
+        }
+
+        .hook-container.left {
+            left: -30px; /* Extiende más allá del final de la viga */
+        }
+
+        .hook-container.right {
+            right: -30px; /* Extiende más allá del final de la viga */
+        }
+        
+        .hook {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background-color: #007bff; /* Color del punto/percha */
+            border: 3px solid #0056b3;
+            box-shadow: 0 0 5px rgba(0, 0, 0, 0.5);
+            margin-bottom: 5px;
+            z-index: 1; /* Asegura que el círculo esté sobre la viga */
+            transition: background-color 0.3s;
+        }
+
+        .hook-container.drag-over .hook {
+            background-color: #28a745; /* Resaltar percha al arrastrar */
+        }
+
+        /* Zona donde caen las piezas colgadas */
+        .hook-piece-area {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding-top: 5px;
+            width: 100%;
+            border: 2px dashed rgba(0, 0, 0, 0.1);
+            border-radius: 8px;
+            min-height: 120px;
+            transition: border-color 0.3s;
+        }
+        
+        .hook-container.drag-over .hook-piece-area {
+            border-color: #007bff;
+            background-color: rgba(0, 123, 255, 0.05);
+        }
+
+        .fulcrum {
+            position: absolute;
+            bottom: -30px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            border-left: 20px solid transparent;
+            border-right: 20px solid transparent;
+            border-bottom: 40px solid #555;
+            z-index: -1;
+        }
+
+        .fulcrum-base {
+            position: absolute;
+            bottom: -50px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 100px;
+            height: 10px;
+            background-color: #333;
+            border-radius: 5px;
+            z-index: -2;
+        }
+        
+        /* Eliminado .load-container y .load-zone ya que ahora usamos .hook-container */
+        
+        /* Estado de la Balanza */
+        .status-panel {
+            margin-top: 40px;
+            padding: 15px 30px;
+            border-radius: 12px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+            font-size: 1.5rem;
+            font-weight: 700;
+            text-align: center;
+            min-width: 300px;
+        }
+
+        .status-balanced {
+            background-color: #d4edda;
+            color: #155724;
+        }
+
+        .status-unbalanced {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+
+        .status-message {
+            margin-top: 10px;
+            font-size: 1rem;
+            font-weight: 400;
+        }
+
+        .sum-display {
+            display: flex;
+            justify-content: space-around;
+            width: 100%;
+            max-width: 800px;
+            margin-top: 20px;
+        }
+
+        .sum-box {
+            padding: 10px 20px;
+            border-radius: 8px;
+            background-color: #fff;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+        }
+
+        .clear-button {
+            background-color: #ff4136;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 700;
+            margin-top: 20px;
+            transition: background-color 0.3s;
+        }
+
+        .clear-button:hover {
+            background-color: #cc352b;
+        }
+
+        /* Medios (Responsividad) */
+        @media (max-width: 768px) {
+            h1 { font-size: 2rem; }
+            .piece { width: 35px; height: 35px; font-size: 0.9rem; }
+            .piece-palette { gap: 8px; }
+            .beam-container { max-width: 100%; }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Balanza de Números</h1>
+    <p class="subtitle">¡Arrastra las pesas circulares para colgar en los extremos y equilibrar la balanza! (Haz clic/toca en una pesa colocada para eliminarla)</p>
+
+    <div class="game-container">
+
+        <!-- Paleta de Piezas Disponibles -->
+        <div class="piece-palette" id="piecePalette">
+            <!-- Las piezas se generarán aquí con JS -->
+        </div>
+
+        <div class="balance-area">
+            <!-- La Viga de la Balanza -->
+            <div class="beam-container">
+                <div class="balance-beam" id="balanceBeam">
+                </div>
+                
+                <!-- Percha Izquierda (Contenedor de arrastre) -->
+                <div class="hook-container left" id="leftHookContainer">
+                    <div class="hook"></div>
+                    <div class="hook-piece-area" id="leftLoadZone">
+                        <!-- Las piezas colgadas irán aquí -->
+                    </div>
+                </div>
+
+                <!-- Percha Derecha (Contenedor de arrastre) -->
+                <div class="hook-container right" id="rightHookContainer">
+                    <div class="hook"></div>
+                    <div class="hook-piece-area" id="rightLoadZone">
+                        <!-- Las piezas colgadas irán aquí -->
+                    </div>
+                </div>
+
+                <div class="fulcrum"></div>
+                <div class="fulcrum-base"></div>
+            </div>
+            
+            <!-- Resumen de Sumas -->
+            <div class="sum-display">
+                <div class="sum-box">
+                    <span>Suma Izquierda:</span> <span id="leftSumDisplay">0</span>
+                </div>
+                <div class="sum-box">
+                    <span>Suma Derecha:</span> <span id="rightSumDisplay">0</span>
+                </div>
+            </div>
+
+            <!-- Panel de Estado -->
+            <div class="status-panel status-balanced" id="statusPanel">
+                <span id="balanceStatus">La balanza está equilibrada.</span>
+            </div>
+
+            <button class="clear-button" onclick="resetGame()">Reiniciar Balanza</button>
+        </div>
+    </div>
+
+    <script>
+        // Configuración de las piezas de la balanza
+        const PIECES_CONFIG = [
+            { value: 1, colorClass: 'c-1', name: 'Blanco' },
+            { value: 2, colorClass: 'c-2', name: 'Rojo' },
+            { value: 3, colorClass: 'c-3', name: 'Verde claro' },
+            { value: 4, colorClass: 'c-4', name: 'Rosa' },
+            { value: 5, colorClass: 'c-5', name: 'Amarillo' },
+            { value: 6, colorClass: 'c-6', name: 'Verde oscuro' },
+            { value: 7, colorClass: 'c-7', name: 'Negro' },
+            { value: 8, colorClass: 'c-8', name: 'Marrón' },
+            { value: 9, colorClass: 'c-9', name: 'Azul' },
+            { value: 10, colorClass: 'c-10', name: 'Naranja' }
+        ];
+
+        // Referencias a elementos del DOM (actualizadas para la nueva estructura)
+        const palette = document.getElementById('piecePalette');
+        const leftHookContainer = document.getElementById('leftHookContainer'); // Nuevo contenedor de arrastre
+        const rightHookContainer = document.getElementById('rightHookContainer'); // Nuevo contenedor de arrastre
+        // Mantenemos los IDs antiguos para las áreas donde se APENDAN las piezas
+        const leftZone = document.getElementById('leftLoadZone'); // Es el .hook-piece-area
+        const rightZone = document.getElementById('rightLoadZone'); // Es el .hook-piece-area
+        
+        const beam = document.getElementById('balanceBeam');
+        const leftSumDisplay = document.getElementById('leftSumDisplay');
+        const rightSumDisplay = document.getElementById('rightSumDisplay');
+        const statusPanel = document.getElementById('statusPanel');
+        const balanceStatus = document.getElementById('balanceStatus');
+
+        // Variables de estado
+        let touchPiece = null; // Almacena la pieza que se está arrastrando (solo para táctil)
+        let touchOriginalParent = null; // Almacena el padre original (solo para táctil)
+
+        // --- FUNCIONES DE LÓGICA ---
+
+        /**
+         * Genera un ID único para la clonación de piezas.
+         * @returns {string} Un ID único.
+         */
+        const generateUniqueId = () => `piece-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+
+        /**
+         * Manejador de clic para eliminar una pieza de la zona de carga.
+         * @param {Event} e - Evento de clic.
+         */
+        const handlePieceClick = (e) => {
+            const piece = e.currentTarget;
+
+            // Solo se permite eliminar piezas si están en una zona de carga, no en la paleta.
+            if (piece.parentNode === leftZone || piece.parentNode === rightZone) {
+                // Elimina la pieza del DOM
+                piece.remove();
+                
+                // Recalcula y actualiza la interfaz
+                updateBalanceUI();
+            }
+        };
+
+        /**
+         * Crea un elemento de pieza (DOM) a partir de la configuración.
+         * @param {Object} config - La configuración de la pieza.
+         * @param {string} id - ID para la pieza.
+         * @returns {HTMLElement} El elemento DOM de la pieza.
+         */
+        const createPieceElement = (config, id) => {
+            const piece = document.createElement('div');
+            piece.className = `piece ${config.colorClass}`;
+            piece.id = id;
+            piece.textContent = config.value;
+            piece.setAttribute('data-value', config.value);
+            piece.setAttribute('draggable', true);
+            
+            // Agrega el manejador de clic para la eliminación
+            piece.onclick = handlePieceClick; 
+            
+            return piece;
+        };
+
+        /**
+         * Inicializa la paleta de piezas creando una instancia de cada una.
+         */
+        const initializePalette = () => {
+            palette.innerHTML = ''; // Limpia por si acaso
+            PIECES_CONFIG.forEach(config => {
+                const id = generateUniqueId();
+                const piece = createPieceElement(config, id);
+                piece.ondragstart = handleDragStart;
+                piece.ontouchstart = handleTouchStart;
+                palette.appendChild(piece);
+            });
+        };
+
+        /**
+         * Calcula la suma de los valores de las piezas en una zona.
+         * @param {HTMLElement} zone - La zona (izquierda o derecha, que es la hook-piece-area).
+         * @returns {number} La suma total.
+         */
+        const calculateSum = (zone) => {
+            let sum = 0;
+            // La zona de carga es ahora el hook-piece-area (leftLoadZone/rightLoadZone)
+            zone.querySelectorAll('.piece').forEach(piece => {
+                sum += parseInt(piece.getAttribute('data-value'), 10);
+            });
+            return sum;
+        };
+
+        /**
+         * Actualiza la interfaz de usuario: sumas, inclinación y estado.
+         */
+        const updateBalanceUI = () => {
+            const leftSum = calculateSum(leftZone);
+            const rightSum = calculateSum(rightZone);
+
+            leftSumDisplay.textContent = leftSum;
+            rightSumDisplay.textContent = rightSum;
+
+            let tiltDegree = 0;
+            let statusText = "";
+            let statusClass = "status-balanced";
+
+            if (leftSum > rightSum) {
+                // Se inclina hacia la izquierda (girar negativo)
+                tiltDegree = -10;
+                statusText = `¡La izquierda es más pesada! (${leftSum} > ${rightSum})`;
+                statusClass = "status-unbalanced";
+            } else if (rightSum > leftSum) {
+                // Se inclina hacia la derecha (girar positivo)
+                tiltDegree = 10;
+                statusText = `¡La derecha es más pesada! (${rightSum} > ${leftSum})`;
+                statusClass = "status-unbalanced";
+            } else {
+                // Equilibrio
+                tiltDegree = 0;
+                statusText = `¡Equilibrio perfecto! (${leftSum} = ${rightSum})`;
+                statusClass = "status-balanced";
+            }
+
+            // Aplica la rotación a la viga de la balanza
+            beam.style.transform = `rotate(${tiltDegree}deg)`;
+
+            // Actualiza el panel de estado
+            statusPanel.className = `status-panel ${statusClass}`;
+            balanceStatus.textContent = statusText;
+        };
+
+        // --- MANEJO DE DRAG & DROP (Ratón) ---
+
+        /**
+         * Inicia el arrastre, guarda los datos en dataTransfer.
+         */
+        const handleDragStart = (e) => {
+            const isFromPalette = e.target.parentNode === palette;
+            const pieceValue = e.target.getAttribute('data-value');
+            const pieceId = e.target.id;
+            
+            // Evita que el clic para eliminar se dispare después del inicio del arrastre
+            e.target.onclick = null; 
+            setTimeout(() => {
+                // Restablece el clic después de un breve retardo para permitir el arrastre normal
+                e.target.onclick = handlePieceClick;
+            }, 100);
+
+            e.dataTransfer.setData('text/piece-value', pieceValue);
+            e.dataTransfer.setData('text/piece-id', pieceId);
+            e.dataTransfer.setData('text/source-palette', isFromPalette.toString());
+
+            if (!isFromPalette) {
+                e.target.classList.add('dragging');
+            }
+        };
+
+        /**
+         * Permite el drop y resalta el contenedor de la percha.
+         */
+        const handleDragOver = (e) => {
+            e.preventDefault(); 
+            // La función se adjunta al hook-container, así que e.currentTarget es el contenedor
+            e.currentTarget.classList.add('drag-over');
+        };
+
+        /**
+         * Quita el resaltado del contenedor de la percha.
+         */
+        const handleDragLeave = (e) => {
+            e.currentTarget.classList.remove('drag-over');
+        };
+
+        /**
+         * Finaliza el arrastre y decide si clonar (paleta) o mover (zona de carga).
+         */
+        const handleDrop = (e) => {
+            e.preventDefault();
+            
+            // e.currentTarget es el hook-container. Le quitamos el resaltado.
+            e.currentTarget.classList.remove('drag-over');
+
+            // La zona real de anclaje es el hook-piece-area dentro del contenedor de la percha
+            const targetZone = e.currentTarget.querySelector('.hook-piece-area'); 
+
+            const pieceValue = e.dataTransfer.getData('text/piece-value');
+            const pieceId = e.dataTransfer.getData('text/piece-id');
+            const isFromPalette = e.dataTransfer.getData('text/source-palette') === 'true';
+            
+            if (!pieceValue || !targetZone) return;
+
+            let pieceToAppend = null;
+
+            if (isFromPalette) {
+                // 1. Clonar: Si viene de la paleta, se crea una nueva pieza.
+                const config = PIECES_CONFIG.find(c => c.value == pieceValue);
+                const newId = generateUniqueId();
+                pieceToAppend = createPieceElement(config, newId);
+                
+                // Asegurar que la nueva pieza tiene los manejadores
+                pieceToAppend.ondragstart = handleDragStart;
+                pieceToAppend.ontouchstart = handleTouchStart;
+                pieceToAppend.onclick = handlePieceClick;
+
+            } else {
+                // 2. Mover: Si viene de una zona de carga, se mueve la pieza original.
+                pieceToAppend = document.getElementById(pieceId);
+                if (!pieceToAppend) return;
+                
+                pieceToAppend.classList.remove('dragging');
+            }
+
+            if (pieceToAppend) {
+                targetZone.appendChild(pieceToAppend);
+                updateBalanceUI();
+            }
+        };
+
+        /**
+         * Limpia la clase 'dragging' si la pieza se soltó fuera de una zona de carga.
+         */
+        const handleDragEnd = (e) => {
+            const pieceId = e.dataTransfer.getData('text/piece-id');
+            const isFromPalette = e.dataTransfer.getData('text/source-palette') === 'true';
+
+            if (!isFromPalette && pieceId) {
+                const draggedElement = document.getElementById(pieceId);
+                if (draggedElement) {
+                    draggedElement.classList.remove('dragging');
+                }
+            }
+        };
+
+        // Escuchadores de eventos para zonas de carga (ratón)
+        [leftHookContainer, rightHookContainer].forEach(container => {
+            container.ondragover = handleDragOver;
+            container.ondragleave = handleDragLeave;
+            container.ondrop = handleDrop;
+        });
+        document.ondragend = handleDragEnd;
+
+        // --- MANEJO DE DRAG & DROP (Táctil) ---
+
+        const handleTouchStart = (e) => {
+            const originalPiece = e.currentTarget;
+
+            // 1. Configuración inicial de toque/arrastre
+            // _isTapping indica si es un toque (verdadero) o si se convirtió en arrastre (falso)
+            originalPiece._isTapping = true; 
+            const touch = e.touches[0];
+            originalPiece._startX = touch.clientX;
+            originalPiece._startY = touch.clientY;
+
+            // 2. Determinar la pieza a arrastrar y su origen
+            if (originalPiece.parentNode === palette) {
+                // Clonar la pieza de la paleta
+                const pieceConfig = PIECES_CONFIG.find(c => c.value == originalPiece.getAttribute('data-value'));
+                const newId = generateUniqueId();
+                touchPiece = createPieceElement(pieceConfig, newId);
+                touchPiece.ontouchstart = handleTouchStart; 
+                touchOriginalParent = palette;
+                
+                document.body.appendChild(touchPiece);
+                touchPiece.style.position = 'absolute';
+            } else {
+                // Mover pieza existente
+                touchPiece = originalPiece;
+                touchOriginalParent = originalPiece.parentNode;
+                // Mover a body para que flote sobre todo lo demás
+                document.body.appendChild(touchPiece); 
+            }
+            
+            // Configurar el estilo de arrastre y posición inicial
+            touchPiece.classList.add('dragging');
+            touchPiece.style.left = `${touch.clientX - touchPiece.offsetWidth / 2}px`;
+            touchPiece.style.top = `${touch.clientY - touchPiece.offsetHeight / 2}px`;
+
+            // Agregar listeners globales
+            document.addEventListener('touchmove', handleTouchMove, { passive: false });
+            document.addEventListener('touchend', handleTouchEnd);
+        };
+
+        const handleTouchMove = (e) => {
+            e.preventDefault();
+            if (!touchPiece) return;
+
+            const touch = e.touches[0];
+            
+            // Distancia de movimiento desde el inicio
+            const dx = Math.abs(touch.clientX - touchPiece._startX);
+            const dy = Math.abs(touch.clientY - touchPiece._startY);
+
+            // Si se ha movido más de 5 píxeles, se confirma que es un arrastre y se cancela la acción de "clic"
+            if (dx > 5 || dy > 5) {
+                if (touchPiece._isTapping !== undefined) {
+                    touchPiece._isTapping = false; 
+                }
+            }
+
+            // Mover visualmente la pieza
+            touchPiece.style.left = `${touch.clientX - touchPiece.offsetWidth / 2}px`;
+            touchPiece.style.top = `${touch.clientY - touchPiece.offsetHeight / 2}px`;
+        };
+
+        const handleTouchEnd = (e) => {
+            if (!touchPiece) return;
+
+            const isClickToDelete = touchPiece._isTapping;
+
+            // 1. Lógica de Tocar para Eliminar (si es un toque rápido y viene de la balanza)
+            if (isClickToDelete && (touchOriginalParent === leftZone || touchOriginalParent === rightZone)) {
+                
+                // Mover la pieza de vuelta a su zona original para que handlePieceClick funcione correctamente
+                if (touchOriginalParent) {
+                    touchOriginalParent.appendChild(touchPiece); 
+                }
+                
+                // Ejecutar la lógica de eliminación
+                handlePieceClick({ currentTarget: touchPiece });
+
+            } else {
+                // 2. Lógica de Arrastrar y Soltar (si se movió o si viene de la paleta)
+                
+                const touch = e.changedTouches[0];
+                const dropElement = document.elementFromPoint(touch.clientX, touch.clientY);
+
+                // Función para encontrar la zona de anclaje válida (hook-piece-area)
+                const findDropZone = (el) => {
+                    while (el) {
+                        if (el.classList && el.classList.contains('hook-piece-area')) {
+                            return el;
+                        }
+                        el = el.parentElement;
+                    }
+                    return null;
+                };
+
+                const targetZone = findDropZone(dropElement);
+                
+                if (targetZone) {
+                    // Soltar exitoso
+                    targetZone.appendChild(touchPiece);
+                    touchPiece.style.position = '';
+                    touchPiece.style.left = '';
+                    touchPiece.style.top = '';
+                    updateBalanceUI();
+                } else {
+                    // Soltar fallido (fuera de las zonas de carga)
+                    if (touchOriginalParent === palette) {
+                        // Clon de la paleta: eliminar la pieza temporal
+                        touchPiece.remove();
+                    } else if (touchOriginalParent.classList.contains('hook-piece-area')) {
+                        // Pieza de la balanza: si se saca de la balanza y se suelta fuera, se elimina
+                        touchPiece.remove(); 
+                        updateBalanceUI();
+                    }
+                }
+            }
+
+            // Limpieza general
+            touchPiece.classList.remove('dragging');
+            touchPiece._isTapping = undefined;
+            // Asegurar que si es una pieza que se re-colocó, se le quite el estilo 'absolute'
+            if (touchPiece && touchPiece.parentNode !== document.body) {
+                touchPiece.style.position = '';
+                touchPiece.style.left = '';
+                touchPiece.style.top = '';
+            }
+            touchPiece = null;
+            touchOriginalParent = null;
+
+            document.removeEventListener('touchmove', handleTouchMove);
+            document.removeEventListener('touchend', handleTouchEnd);
+        };
+
+
+        /**
+         * Restablece el juego: elimina todas las piezas de la balanza y regenera la paleta.
+         */
+        const resetGame = () => {
+            // leftZone y rightZone son ahora los .hook-piece-area
+            leftZone.innerHTML = '';
+            rightZone.innerHTML = '';
+            
+            // Re-inicializa la paleta 
+            initializePalette();
+
+            updateBalanceUI();
+            console.log("Juego reiniciado.");
+        };
+
+        // --- INICIO ---
+        window.onload = () => {
+            initializePalette();
+            updateBalanceUI(); // Inicializa el estado visual
+        };
+    </script>
+</body>
+</html>
